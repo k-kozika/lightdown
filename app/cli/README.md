@@ -4,8 +4,8 @@ Lightdown shares a directory over iroh while the `share` command is running.
 
 ## Quick start
 
-From the `app` directory, install the CLI with `cargo install --locked --path .`.
-To run it without installing, use `cargo run --locked --` in place of `lightdown`.
+From the workspace root, install the CLI with `cargo install --locked --path app/cli`.
+To run it without installing, use `cargo run --locked -p lightdown-cli --` in place of `lightdown`.
 
 On the publishing machine, choose a directory containing only files you intend
 to share.
@@ -36,9 +36,9 @@ seconds for a new publisher to become reachable.
 - `share` watches the directory recursively. It updates the list when files
   are added, changed, renamed, or removed. Press Ctrl+C to stop sharing.
 - Names are relative to the shared directory. Hidden entries, symbolic links,
-  special files, Lightdown's identity directory and exact copies of the active
+  special files, `secret.key`, `.share.lock`, Lightdown's identity directory and copies of the active
   secret key are skipped.
-- The [protocol](../docs/plans/PROTOCOL_PLAN.md) supports up to 4,096 files with
+- The [protocol](../../docs/plans/PROTOCOL_PLAN.md) supports up to 4,096 files with
   UTF-8 names of at most 255 bytes each, including the relative path.
 - The application uses temporary disk space for file snapshots and verified
   downloads. It rebuilds the list each time you start sharing.
@@ -57,7 +57,7 @@ identities even while `share` is running.
 
 ## Development
 
-The root `lightdown` crate contains the protocol. The [application library](src/lib.rs)
+The root `lightdown` crate contains the protocol. The [application library](../shared/src/lib.rs)
 manages identities, endpoints, files and directory monitoring. The [CLI](src/main.rs)
 handles arguments, output and Ctrl+C.
 

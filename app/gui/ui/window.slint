@@ -1,0 +1,160 @@
+import { Messages } from "messages.slint";
+import { Button, CheckBox, LineEdit, ListView } from "std-widgets.slint";
+
+export struct FileRow {
+    index: int,
+    label: string,
+    depth: int,
+    checked: bool,
+    partial: bool,
+    folder: bool,
+}
+
+export component MainWindow inherits Window {
+    title: "Lightdown";
+    preferred-width: 680px;
+    preferred-height: 660px;
+    min-width: 310px;
+    background: #f5f6fc;
+    in property <bool> mobile;
+    in property <string> own-id;
+    in property <string> location;
+    in property <bool> sharing;
+    in property <bool> preparing;
+    in property <bool> browsing;
+    in property <bool> downloading;
+    in property <int> selected;
+    in property <[string]> shared;
+    in property <[FileRow]> entries;
+    in property <string> notice: Messages.starting;
+    private property <bool> receive;
+    private property <string> peer;
+    callback publish(bool);
+    callback stop();
+    callback list(string);
+    callback select-file(int, bool);
+    callback download();
+    callback cancel();
+
+    VerticalLayout {
+        padding: root.mobile ? 14px : 26px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: "Lightdown"; font-size: 26px; font-weight: 750; color: #232947; }
+            Text {
+                text: root.sharing ? Messages.sharing : root.preparing ? Messages.checking : Messages.stopped;
+                color: root.sharing ? #146950 : #535a74;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        Text { text: Messages.own-id; color: #303875; font-weight: 650; }
+        HorizontalLayout {
+            spacing: 8px;
+            identity := LineEdit { text: root.own-id; read-only: true; }
+            Button {
+                text: Messages.copy-id;
+                enabled: root.own-id != "";
+                clicked => { identity.select-all(); identity.copy(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Button { text: Messages.share; primary: !root.receive; clicked => { root.receive = false; } }
+            Button { text: Messages.receive; primary: root.receive; clicked => { root.receive = true; } }
+        }
+
+        if !root.receive: VerticalLayout {
+            spacing: 10px;
+            Text {
+                text: Messages.share-hint;
+                color: #505974; wrap: word-wrap;
+            }
+            if !root.mobile: Text {
+                text: root.location + "/upload";
+                overflow: elide; color: #3846a1;
+            }
+            if root.mobile && !root.sharing && !root.preparing: HorizontalLayout {
+                spacing: 8px;
+                Button { text: Messages.pick-files; enabled: root.own-id != ""; clicked => { root.publish(false); } }
+                Button { text: Messages.pick-folder; enabled: root.own-id != ""; clicked => { root.publish(true); } }
+            }
+            if !root.mobile || root.sharing || root.preparing: Button {
+                text: root.sharing || root.preparing ? Messages.stop-sharing : Messages.resume-sharing;
+                enabled: root.own-id != "";
+                clicked => {
+                    if root.sharing || root.preparing { root.stop(); } else { root.publish(false); }
+                }
+            }
+            Text { text: Messages.shared-count(root.shared.length); color: #232947; font-weight: 650; }
+            ListView {
+                vertical-stretch: 1;
+                for name in root.shared: Rectangle {
+                    height: 42px;
+                    border-radius: 8px;
+                    background: white;
+                    Text { x: 10px; width: parent.width - 20px; text: name; overflow: elide; color: #232947; vertical-alignment: center; }
+                }
+            }
+        }
+        if root.receive: VerticalLayout {
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                LineEdit {
+                    text <=> root.peer;
+                    placeholder-text: Messages.peer-id;
+                    enabled: !root.downloading;
+                    edited(value) => { root.list(""); }
+                    accepted(value) => { root.list(value); }
+                }
+                Button {
+                    text: root.browsing ? Messages.browsing : Messages.browse;
+                    enabled: root.own-id != "" && root.peer != "" && !root.downloading && !root.browsing;
+                    clicked => { root.list(root.peer); }
+                }
+            }
+            if !root.mobile: Text {
+                text: root.location + "/download";
+                overflow: elide; color: #3846a1;
+            }
+            ListView {
+                vertical-stretch: 1;
+                for row in root.entries: HorizontalLayout {
+                    height: 44px;
+                    padding-left: min(5, row.depth) * 14px;
+                    CheckBox {
+                        checked: row.checked;
+                        enabled: !root.downloading;
+                        toggled => { root.select-file(row.index, self.checked); }
+                    }
+                    Text {
+                        text: (row.partial ? "− " : "") + (row.index == 0 ? Messages.select-all : row.label + (row.folder ? "/" : ""));
+                        font-weight: row.folder ? 650 : 400;
+                        color: row.folder ? #3544a2 : #232947;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        TouchArea {
+                            enabled: !root.downloading;
+                            clicked => { root.select-file(row.index, !row.checked); }
+                        }
+                    }
+                }
+            }
+            Button {
+                primary: true;
+                text: root.downloading ? Messages.cancel : Messages.save-count(root.selected);
+                enabled: root.selected > 0 || root.downloading;
+                clicked => { if root.downloading { root.cancel(); } else { root.download(); } }
+            }
+        }
+        Text {
+            text: root.notice;
+            color: #424d71;
+            overflow: elide; wrap: word-wrap; max-height: 80px;
+            font-size: 14px;
+        }
+    }
+}

@@ -1,6 +1,6 @@
 [workspace]
-members = ["app"]
-default-members = [".", "app"]
+members = ["app/shared", "app/cli", "app/gui", "app/web/wasm"]
+default-members = [".", "app/shared", "app/cli"]
 resolver = "3"
 
 [package]
@@ -9,6 +9,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+n0-future = "0.3.2"
+iroh-io = "0.6.2"
+futures-util = "0.3.34"
+async-stream = "0.3.6"
+bao-tree = { version = "0.17.0", default-features = false }
 async-compression = { version = "0.4.54", features = ["tokio", "zstd"] }
 bytes = "1.12.2"
 iroh = "1.7.0"

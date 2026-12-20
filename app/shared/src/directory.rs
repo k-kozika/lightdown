@@ -27,7 +27,18 @@ pub(crate) struct Directory {
 }
 
 impl Directory {
-    pub async fn watch(root: &Path, private: &Path, store: &Store, key_hash: Hash) -> Result<Self> {
+    pub async fn watch(
+        root: &Path,
+        private: &Path,
+        store: &Store,
+        key_hash: Hash,
+        shares: Shares,
+    ) -> Result<Self> {
+        ensure!(
+            root.symlink_metadata()?.is_dir(),
+            "Expected a directory, not a link: {}",
+            root.display()
+        );
         let root = root.canonicalize()?;
         let private = private.canonicalize()?;
         ensure!(
@@ -50,7 +61,7 @@ impl Directory {
             private,
             key_hash,
             store: store.clone(),
-            shares: Shares::new(store),
+            shares,
             published: BTreeMap::new(),
             changed,
             _watcher: watcher,
@@ -60,6 +71,11 @@ impl Directory {
     }
 
     pub async fn run(&mut self) -> Result<()> {
+        self.track(|_| {}).await
+    }
+
+    pub async fn track(&mut self, mut publish: impl FnMut(Vec<Entry>)) -> Result<()> {
+        publish(self.shares.entries());
         loop {
             tokio::select! {
                 _ = self.changed.notified() => sleep(Duration::from_millis(150)).await,
@@ -67,6 +83,7 @@ impl Directory {
                 _ = sleep(Duration::from_secs(10)) => {}
             }
             self.refresh().await?;
+            publish(self.shares.entries());
         }
     }
 
@@ -111,7 +128,7 @@ impl Directory {
         let source = ReaderStream::with_capacity(file, 256 * 1024);
         let tag = self.store.add_stream(source).await.temp_tag().await?;
         // The key may also appear under another name via a copy or hard link.
-        if tag.hash() == self.key_hash {
+        if tag.hash() == self.key_hash || (expected.size == 32 && other_key(tag.hash())) {
             return Ok(None);
         }
         if Stamp::read(path)?.as_ref() != Some(expected) {
@@ -147,7 +164,12 @@ fn scan(root: &Path, private: &Path) -> Result<BTreeMap<PathBuf, Stamp>> {
             }
             entry => entry?,
         };
-        if !entry.file_type().is_file() {
+        // Reserve this name even if the other application creates its key
+        // after directory monitoring has already started.
+        if !entry.file_type().is_file()
+            || entry.file_name().eq_ignore_ascii_case("secret.key")
+            || entry.file_name().eq_ignore_ascii_case(".share.lock")
+        {
             continue;
         }
         let path = entry.into_path();
@@ -198,5 +220,26 @@ impl Stamp {
             #[cfg(unix)]
             identity: (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec()),
         }))
+    }
+}
+
+// The CLI can be asked to watch Documents itself. Also exclude copies and
+// hard links of the other application's key, even under another name.
+fn other_key(hash: Hash) -> bool {
+    let cli = crate::Identity::local().ok().map(|id| id.dir);
+    let gui = crate::native::documents_home();
+    [cli, gui].into_iter().flatten().any(|dir| {
+        let path = dir.join("secret.key");
+        path.symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == 32)
+            && fs::read(path).is_ok_and(|key| Hash::new(key) == hash)
+    })
+}
+
+impl Drop for Directory {
+    fn drop(&mut self) {
+        for (_, entry) in self.published.values() {
+            self.shares.unregister(entry);
+        }
     }
 }

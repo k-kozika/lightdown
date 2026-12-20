@@ -5,7 +5,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use directories::ProjectDirs;
+
 use iroh::{EndpointId, SecretKey};
 use tempfile::NamedTempFile;
 
@@ -15,8 +15,13 @@ pub struct Identity {
 }
 
 impl Identity {
+    pub fn at(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
+    }
+
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     pub fn local() -> Result<Self> {
-        let dirs = ProjectDirs::from("", "", "lightdown")
+        let dirs = directories::ProjectDirs::from("", "", "lightdown")
             .context("could not locate the local data directory")?;
         Ok(Self {
             dir: dirs.data_local_dir().to_owned(),

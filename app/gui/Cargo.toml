@@ -1,0 +1,27 @@
+[package]
+name = "lightdown-gui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+lightdown-app = { path = "../shared" }
+anyhow = "1.0.105"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "macros"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
+rfd = "0.18.0"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1.19.1", default-features = false, features = ["std", "backend-android-activity-06", "renderer-software", "compat-1-2"] }
+jni = "0.22.5"
+serde_json = "1.0.157"
+tempfile = "3.27.0"
+
+[build-dependencies]
+slint-build = "1.19.1"
+serde_json = "1.0.157"

@@ -47,7 +47,7 @@ use iroh_blobs::{
     api::{Store, TempTag},
     get::GetError,
 };
-use tokio::{task::JoinSet, time::timeout};
+use n0_future::{task::JoinSet, time::timeout};
 
 use catalog::Catalog;
 pub use catalog::{Entry, MAX_ENTRIES, MAX_NAME_BYTES};
@@ -146,6 +146,11 @@ impl Shares {
         Ok(entry)
     }
 
+    /// The same snapshot that peers can list.
+    pub fn entries(&self) -> Vec<Entry> {
+        self.catalog.lock().unwrap().snapshot()
+    }
+
     /// Remove a registration, returning whether it existed. Removing the
     /// last name prevents new transfers. Transfers already accepted may finish.
     pub fn unregister(&self, entry: &Entry) -> bool {
@@ -201,6 +206,16 @@ impl Client {
         timeout(REQUEST_TIMEOUT, catalog::query(conn))
             .await
             .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))?
+    }
+
+    /// Stream verified leaves. Commit output only after the stream ends successfully.
+    /// Dropping the stream cancels the transfer.
+    pub fn fetch_stream(
+        &self,
+        peer: EndpointId,
+        hash: Hash,
+    ) -> impl futures_util::Stream<Item = Result<bytes::Bytes, Error>> + 'static {
+        transfer::fetch_stream(self.endpoint.clone(), peer, hash)
     }
 
     /// Request this hash from the specified peer even if the blob is cached.

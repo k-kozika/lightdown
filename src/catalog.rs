@@ -84,7 +84,7 @@ impl Catalog {
         self.files.get(&hash).map(|file| file.pin.clone())
     }
 
-    fn snapshot(&self) -> Vec<Entry> {
+    pub(crate) fn snapshot(&self) -> Vec<Entry> {
         let mut entries = Vec::with_capacity(self.entries);
         for (&hash, file) in &self.files {
             entries.extend(file.names.iter().map(|name| Entry {

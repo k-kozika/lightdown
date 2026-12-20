@@ -1,30 +1,20 @@
-//! Local identity, directory sharing and downloads for Lightdown applications.
-
-mod directory;
-mod identity;
-#[cfg(test)]
-mod tests;
-
-use std::{fs::File, path::Path, time::Duration};
-
+use super::{Identity, directory::Directory, native::temporary_store};
 use anyhow::{Context, Result, ensure};
 use iroh::{
     Endpoint, EndpointId,
     endpoint::{Builder, presets},
     protocol::Router,
 };
-use iroh_blobs::{
-    Hash,
-    store::{
-        GcConfig,
-        fs::{FsStore, options::Options},
-    },
-};
+use iroh_blobs::{Hash, store::fs::FsStore};
 use lightdown::{Client, Entry};
+#[cfg(test)]
+use std::time::Duration;
+use std::{fs::File, path::Path};
 use tempfile::{NamedTempFile, TempDir};
 
-use directory::Directory;
-pub use identity::Identity;
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;
 
 /// A single endpoint. Only publishers need exclusive use of the saved ID.
 pub struct Node {
@@ -101,7 +91,14 @@ impl Node {
             .context("sharing requires a persistent node")?;
         let (store, temp) = temporary_store().await?;
         let key_hash = Hash::new(self.endpoint.secret_key().to_bytes());
-        let directory = Directory::watch(root, &identity.dir, &store, key_hash).await?;
+        let directory = Directory::watch(
+            root,
+            &identity.dir,
+            &store,
+            key_hash,
+            lightdown::Shares::new(&store),
+        )
+        .await?;
         let router = directory
             .shares
             .attach(Router::builder(self.endpoint))
@@ -138,24 +135,4 @@ impl Sharing {
         self.store.shutdown().await?;
         result
     }
-}
-
-// A disk-backed store keeps RAM use independent of the size of the directory.
-// Collect old versions once their registrations and in-flight transfers end.
-async fn temporary_store() -> Result<(FsStore, TempDir)> {
-    let mut builder = tempfile::Builder::new();
-    builder.prefix(".lightdown-");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        builder.permissions(std::fs::Permissions::from_mode(0o700));
-    }
-    let dir = builder.tempdir()?;
-    let mut options = Options::new(dir.path());
-    options.gc = Some(GcConfig {
-        interval: Duration::from_secs(60),
-        add_protected: None,
-    });
-    let store = FsStore::load_with_opts(dir.path().join("blobs.db"), options).await?;
-    Ok((store, dir))
 }

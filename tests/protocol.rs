@@ -1,3 +1,4 @@
+use futures_util::TryStreamExt;
 use std::time::Duration;
 
 use async_compression::{Level, tokio::write::ZstdEncoder};
@@ -66,6 +67,13 @@ async fn publishing_and_downloading_are_independent() {
         );
         let files = from_b.list(a.id()).await.unwrap();
         assert_eq!(files, [first]);
+        let chunks = from_b
+            .fetch_stream(a.id(), hash)
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap();
+        assert!(chunks.len() > 1);
+        assert_eq!(chunks.concat(), bytes);
         let tag = from_b.fetch(a.id(), files[0].hash, &middle).await.unwrap();
         assert_eq!(tag.hash(), hash);
         assert_eq!(
@@ -186,6 +194,14 @@ async fn zstd_is_on_the_wire_and_empty_blobs_are_requested() {
     assert!(compressed.len() < data.len() / 10);
 
     let empty = shares.register("empty", Hash::EMPTY).await.unwrap();
+    assert!(
+        client
+            .fetch_stream(a.id(), Hash::EMPTY)
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let downloaded = client.fetch(a.id(), Hash::EMPTY, &downloads).await.unwrap();
     assert_eq!(downloaded.hash(), Hash::EMPTY);
     assert!(shares.unregister(&empty));
@@ -268,6 +284,13 @@ async fn invalid_responses_are_errors() {
             .accept(LIST_ALPN, Reply(vec![1, 4, b'a']))
             .spawn();
         let store = MemStore::new();
+        assert!(
+            client
+                .fetch_stream(a.id(), expected)
+                .try_collect::<Vec<_>>()
+                .await
+                .is_err()
+        );
         assert!(matches!(client.list(a.id()).await, Err(Error::InvalidList)));
         assert!(matches!(
             client.fetch(a.id(), expected, &store).await,
